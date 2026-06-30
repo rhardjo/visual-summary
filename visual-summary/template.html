@@ -60,6 +60,9 @@
     margin: 0; background: var(--bg); color: var(--ink);
     font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   }
+  p {
+    margin: 0;
+  }
   .wrap { max-width: 1100px; margin: 0 auto; padding: 40px 24px 96px; }
   header.recap { border-bottom: 1px solid var(--line); padding-bottom: 24px; margin-bottom: 32px; }
   header.recap h1 { font-size: 30px; line-height: 1.2; margin: 0 0 10px; letter-spacing: -0.02em; }
@@ -111,7 +114,7 @@
   .change-summary { font-size: 15px; margin: 0 0 12px; }
 
   .notes { margin: 14px 0 0; padding: 0; list-style: none; }
-  .notes li { display: flex; gap: 10px; padding: 8px 12px; background: var(--note-bg); border: 1px solid var(--anno-pop-border); border-radius: 8px; margin-top: 8px; font-size: 14px; }
+  .notes li { display: flex; flex-direction: column; gap: 10px; padding: 8px 12px; background: var(--note-bg); border: 1px solid var(--anno-pop-border); border-radius: 8px; margin-top: 8px; font-size: 14px; }
   .notes .anchor { font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; padding-top: 2px; }
   .notes .anchor b { color: var(--ink); }
 
@@ -424,8 +427,8 @@ window.RECAP =
     pop.style.left = left + "px"; pop.style.top = top + "px";
   }
   const hidePop = () => { pop.style.display = "none"; };
-  function bindPop(node, an) {
-    node.addEventListener("mouseenter", () => showPop(an, node.getBoundingClientRect()));
+  function bindPop(node, an, anchor) {
+    node.addEventListener("mouseenter", () => showPop(an, (anchor || node).getBoundingClientRect()));
     node.addEventListener("mouseleave", hidePop);
   }
 
@@ -486,12 +489,20 @@ window.RECAP =
       for (let ln = an.start; ln <= an.end; ln++) {
         const row = findRow(ln);
         if (!row) continue;
-        row.classList.add("vd-hl"); bindPop(row, an);
+        const numCell = row.querySelector(".d2h-code-side-linenumber, .d2h-code-linenumber");
+        row.classList.add("vd-hl"); bindPop(row, an, numCell);   // anchor popover to the always-visible gutter cell
         if (ln === an.start) startRow = row;
       }
       if (!startRow) { leftover.push(an); return; }
-      const host = startRow.querySelector(".d2h-code-side-linenumber") || startRow.querySelector(".d2h-code-linenumber");
-      if (host) { const pip = el("span", "anno-pip", String(an.marker)); pip.style.marginLeft = "4px"; bindPop(pip, an); host.appendChild(pip); }
+      // pip goes in the code-content cell (NOT the clipped line-number cell), so it's visible
+      const host = startRow.querySelector(".d2h-code-side-line, .d2h-code-line")
+                || startRow.querySelector(".d2h-code-side-linenumber, .d2h-code-linenumber");
+      if (host) {
+        const pip = el("span", "anno-pip", String(an.marker));
+        pip.style.marginRight = "6px";
+        bindPop(pip, an);
+        host.insertBefore(pip, host.firstChild);   // line start, right after the gutter
+      }
     });
     return leftover;
   }
