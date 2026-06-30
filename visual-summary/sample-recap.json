@@ -136,6 +136,17 @@
             { "lines": "6-7", "label": "Guard", "note": "Missing header short-circuits with a 401 before any DB work." },
             { "lines": "8-9", "label": "Lookup", "note": "Hash the presented key (SHA-256) and look it up by hash — the raw key is never stored." }
           ]
+        },
+        {
+          "label": "sharedToken.ts",
+          "kind": "diff",
+          "filename": "src/auth/sharedToken.ts",
+          "summary": "Delete the shared-token helper, now dead after rollout.",
+          "diff": "diff --git a/src/auth/sharedToken.ts b/src/auth/sharedToken.ts\ndeleted file mode 100644\nindex 3333333..0000000\n--- a/src/auth/sharedToken.ts\n+++ /dev/null\n@@ -1,5 +0,0 @@\n-import { env } from \"../env\";\n-\n-export function sharedToken(): string {\n-  return env.UPLOAD_TOKEN;\n-}",
+          "annotations": [
+            { "lines": "3", "side": "before", "label": "Removed helper", "note": "Nothing imports `sharedToken` once the env flag flips — safe to delete." },
+            { "label": "Migration risk", "note": "Don't merge until **every** client has switched to `x-api-key` — see the file map. This note has no line reference, so it renders in the list below the diff instead of inline." }
+          ]
         }
       ]
     }
