@@ -1,0 +1,83 @@
+name: visual-diff
+
+# Generates a visual recap for each PR, deploys it to Vercel, and comments the link.
+# Required repo secrets: ANTHROPIC_API_KEY, VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID.
+# Note: PRs from forks don't get secrets, so they're skipped.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: visual-diff-${{ github.event.number }}
+  cancel-in-progress: true
+
+jobs:
+  recap:
+    # Skip forks (no secrets available)
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Collect PR diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr diff ${{ github.event.number }} > diff.patch
+
+      - name: Generate recap
+        uses: anthropics/claude-code-action@v1
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        with:
+          prompt: |
+            Follow the instructions in .claude/skills/visual-diff/SKILL.md.
+            The diff to recap is in ./diff.patch (already collected — do not run git/gh).
+            Context: repo ${{ github.repository }}, PR #${{ github.event.number }},
+            base "${{ github.base_ref }}", head "${{ github.head_ref }}".
+            Write the final recap page to out/index.html (slug "pr-${{ github.event.number }}").
+          claude_args: |
+            --allowedTools "Read,Write,Glob,Grep,Bash(node:*)"
+
+      - name: Deploy to Vercel
+        id: deploy
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          test -f out/index.html || { echo "recap not generated"; exit 1; }
+          npm i -g vercel@latest
+          url=$(vercel deploy out --yes --token="$VERCEL_TOKEN")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Comment recap link
+        uses: actions/github-script@v7
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+        with:
+          script: |
+            const marker = '<!-- visual-diff -->';
+            const body = `${marker}\n📊 **Visual recap** for this PR: ${process.env.URL}`;
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner, repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+            const prev = comments.find(c => c.body && c.body.includes(marker));
+            if (prev) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner, repo: context.repo.repo,
+                comment_id: prev.id, body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner, repo: context.repo.repo,
+                issue_number: context.issue.number, body,
+              });
+            }

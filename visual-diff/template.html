@@ -1,0 +1,715 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visual Recap</title>
+<!-- set theme before paint to avoid a flash -->
+<script>(function(){try{var d=document.documentElement;d.dataset.theme=localStorage.getItem("vd-theme")||((window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light");d.dataset.style=localStorage.getItem("vd-style")||"sketchy";}catch(e){}})();</script>
+
+<!-- CDN deps. Allowed because recaps are hosted (Vercel), not sandboxed Artifacts. -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/diff2html@3.4.51/bundles/css/diff2html.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/styles/github.min.css">
+<!-- full diff2html-ui bundle ships highlight.js inside it; no separate hljs script needed -->
+<script src="https://cdn.jsdelivr.net/npm/diff2html@3.4.51/bundles/js/diff2html-ui.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/roughjs@4.6.6/bundled/rough.js"></script>
+<!-- handwriting font for the wireframe sketch look (Excalifont is self-hosted upstream; Kalam is the CDN stand-in) -->
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&display=swap">
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  window.__mermaid = mermaid;
+</script>
+
+<style>
+  /* Palette mirrors the Agent-Native Plan default theme (neutral slate on white),
+     so a recap reads like the hosted renderer. Accent is a neutral slate
+     (hsl 220 10% 40% = the app's --ring), NOT a brand hue. */
+  :root {
+    --bg: hsl(0 0% 100%); --panel: hsl(0 0% 100%); --ink: hsl(220 10% 10%); --muted: hsl(220 5% 45%);
+    --line: hsl(220 10% 90%); --accent: hsl(220 10% 40%);
+    --added: #15803d; --added-bg: #dcfce7;
+    --removed: #b91c1c; --removed-bg: #fee2e2;
+    --modified: #b45309; --modified-bg: #fef3c7;
+    --renamed: #1d4ed8; --renamed-bg: #dbeafe;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    --code-bg: hsl(220 13% 96%); --note-bg: #fffaf0;
+  }
+  html[data-theme="dark"] {
+    --bg: hsl(220 6% 6%); --panel: hsl(220 6% 9%); --ink: hsl(0 0% 90%); --muted: hsl(220 4% 60%);
+    --line: hsl(220 5% 18%); --accent: hsl(0 0% 70%);
+    --added: #3fb950; --added-bg: #12261a;
+    --removed: #f85149; --removed-bg: #2d1517;
+    --modified: #d29922; --modified-bg: #2a2210;
+    --renamed: #58a6ff; --renamed-bg: #0d2136;
+    --code-bg: hsl(220 6% 12%); --note-bg: #1f1a0e;
+  }
+  html { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 40px 24px 96px; }
+  header.recap { border-bottom: 1px solid var(--line); padding-bottom: 24px; margin-bottom: 32px; }
+  header.recap h1 { font-size: 30px; line-height: 1.2; margin: 0 0 10px; letter-spacing: -0.02em; }
+  header.recap .brief { font-size: 18px; color: var(--muted); margin: 0; }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 16px; font-size: 13px; color: var(--muted); }
+  .meta code { font-family: var(--mono); background: var(--panel); border: 1px solid var(--line); padding: 1px 6px; border-radius: 5px; }
+
+  section.block { margin: 36px 0; }
+  section.block > h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 14px; font-weight: 600; }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; }
+  .prose :first-child { margin-top: 0; } .prose :last-child { margin-bottom: 0; }
+  .prose code { font-family: var(--mono); font-size: 0.88em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+  .prose pre { background: var(--code-bg); padding: 14px; border-radius: 8px; overflow-x: auto; }
+  .prose pre code { background: none; padding: 0; }
+
+  /* change flags */
+  .flag { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
+          padding: 1px 7px; border-radius: 999px; white-space: nowrap; }
+  .flag.added { color: var(--added); background: var(--added-bg); }
+  .flag.removed { color: var(--removed); background: var(--removed-bg); }
+  .flag.modified { color: var(--modified); background: var(--modified-bg); }
+  .flag.renamed { color: var(--renamed); background: var(--renamed-bg); }
+
+  /* file tree */
+  ul.tree { list-style: none; margin: 0; padding: 0; font-family: var(--mono); font-size: 13.5px; }
+  ul.tree li { display: flex; align-items: baseline; gap: 10px; padding: 5px 0; border-bottom: 1px dashed var(--line); }
+  ul.tree li:last-child { border-bottom: 0; }
+  ul.tree .path { word-break: break-all; }
+  ul.tree .note { color: var(--muted); font-family: -apple-system, sans-serif; font-size: 13px; margin-left: auto; padding-left: 14px; text-align: right; }
+
+  /* tables (data-model, api) */
+  table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.t th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); padding: 6px 10px; border-bottom: 1px solid var(--line); font-weight: 600; }
+  table.t td { padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.t tr:last-child td { border-bottom: 0; }
+  table.t code, .api-line code { font-family: var(--mono); font-size: 0.9em; }
+  .was { color: var(--muted); text-decoration: line-through; font-size: 0.85em; margin-left: 6px; }
+  .entity-name { font-family: var(--mono); font-weight: 600; }
+  .api-line { font-family: var(--mono); font-size: 15px; margin-bottom: 4px; }
+  .api-method { font-weight: 700; padding: 1px 8px; border-radius: 5px; background: var(--renamed-bg); color: var(--renamed); margin-right: 8px; }
+
+  /* tabs */
+  .tabs-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .tab-btn { font-family: var(--mono); font-size: 13px; padding: 6px 12px; border: 1px solid var(--line);
+             background: var(--panel); border-radius: 8px; cursor: pointer; color: var(--muted); }
+  .tab-btn.active { color: var(--ink); border-color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+  .tab-panel { display: none; } .tab-panel.active { display: block; }
+  .change-summary { font-size: 15px; margin: 0 0 12px; }
+
+  .notes { margin: 14px 0 0; padding: 0; list-style: none; }
+  .notes li { display: flex; gap: 10px; padding: 8px 12px; background: var(--note-bg); border: 1px solid var(--modified-bg); border-radius: 8px; margin-top: 8px; font-size: 14px; }
+  .notes .anchor { font-family: var(--mono); font-size: 12px; color: var(--modified); white-space: nowrap; padding-top: 2px; }
+
+  .d2h-wrapper { font-size: 13px; }
+
+  /* line-anchored annotations */
+  tr.vd-annotated td { cursor: help; }
+  tr.vd-annotated td:first-child { box-shadow: inset 3px 0 0 var(--modified); }
+  .vd-badge { color: var(--modified); font-size: 9px; vertical-align: middle; margin-left: 3px; }
+  #vd-tip { position: fixed; z-index: 9999; max-width: 340px; display: none;
+            background: #1f2937; color: #f9fafb; font-size: 13px; line-height: 1.45;
+            font-family: -apple-system, sans-serif; padding: 9px 12px; border-radius: 8px;
+            box-shadow: 0 6px 24px rgba(0,0,0,0.25); pointer-events: none; white-space: normal; }
+
+  /* ── wireframe (sketch mockup) ────────────────────────────────────────── */
+  /* --wf-* tokens mirror the Plan renderer (neutral slate accent, white paper),
+     and flip on [data-theme]. The hand font is the sketchy default; [data-style="clean"]
+     swaps to the clean sans and the rough.js overlay is skipped (see JS).
+     ponytail: Excalifont (upstream's exact sketch font) isn't on a public CDN —
+     Kalam is the stand-in; self-host Excalifont for a pixel match. */
+  .wf-frames { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+  .wf-col { display: flex; flex-direction: column; gap: 8px; }
+  .wf-col > h4 { margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .wf-frame {
+    --wf-ink: hsl(220 10% 10%); --wf-muted: hsl(220 5% 45%); --wf-line: hsl(220 10% 84%); --wf-sketch: hsl(220 8% 72%);
+    --wf-paper: #ffffff; --wf-card: #ffffff;
+    --wf-accent: hsl(220 10% 40%); --wf-accent-fg: #ffffff;
+    --wf-accent-soft: color-mix(in srgb, var(--wf-accent) 11%, transparent);
+    --wf-warn: hsl(0 84% 45%); --wf-ok: var(--wf-accent); --wf-radius: 9px;
+    --wf-diagram-line: var(--wf-line);
+    --wf-font-hand: "Kalam", "Comic Sans MS", "Bradley Hand", "Marker Felt", cursive;
+    --wf-font-clean: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Inter, sans-serif;
+    --wf-font: var(--wf-font-hand);
+    position: relative; background: var(--wf-paper); color: var(--wf-ink);
+    font-family: var(--wf-font); border-radius: 14px; overflow: hidden;
+    max-width: 100%;
+  }
+  html[data-theme="dark"] .wf-frame {
+    --wf-ink: hsl(0 0% 90%); --wf-muted: hsl(220 4% 60%); --wf-line: hsl(220 5% 24%); --wf-sketch: hsl(220 5% 40%);
+    --wf-paper: hsl(220 5% 7%); --wf-card: hsl(220 6% 10%);
+    --wf-accent: hsl(0 0% 70%); --wf-accent-fg: hsl(220 6% 6%);
+    --wf-warn: hsl(0 70% 60%);
+    --wf-diagram-line: color-mix(in srgb, var(--wf-sketch) 72%, var(--wf-line));
+  }
+  html[data-style="clean"] .wf-frame, html[data-style="clean"] .plan-diagram-frame { --wf-font: var(--wf-font-clean); }
+  .wf-frame, .wf-frame * { box-sizing: border-box; }
+  .wf-surface-browser, .wf-surface-desktop { width: 900px; }
+  .wf-surface-desktop { width: 840px; }
+  .wf-surface-panel   { width: 420px; }
+  .wf-surface-popover { width: 360px; }
+  .wf-surface-mobile  { width: 300px; border-radius: 30px; }
+  .wf-chrome { display: flex; align-items: center; gap: 6px; padding: 8px 12px;
+               border-bottom: 1.5px solid var(--wf-line); }
+  .wf-chrome i { width: 10px; height: 10px; border-radius: 999px; background: var(--wf-line); }
+  .wf-chrome .wf-addr { flex: 1; margin-left: 8px; height: 16px; border-radius: 6px; background: var(--wf-accent-soft); }
+  .wf-body { min-height: 200px; }
+  .wf-surface-mobile .wf-body { min-height: 360px; }
+  .wf-surface-popover .wf-body { min-height: 120px; }
+  /* author content auto-theming */
+  .wf-frame h1 { font-size: 22px; margin: 0; } .wf-frame h2 { font-size: 18px; margin: 0; }
+  .wf-frame h3 { font-size: 16px; margin: 0; }
+  .wf-frame p { margin: 0; } .wf-frame small, .wf-frame .wf-muted { color: var(--wf-muted); }
+  .wf-frame a { color: var(--wf-accent); text-decoration: none; }
+  .wf-frame hr { border: 0; border-top: 1.5px solid var(--wf-line); margin: 4px 0; }
+  .wf-frame input { font: inherit; color: inherit; background: var(--wf-card);
+                    border: 1.5px solid var(--wf-line); border-radius: var(--wf-radius); padding: 6px 9px; }
+  .wf-frame input[type="checkbox"] { width: 15px; height: 15px; padding: 0; vertical-align: middle; }
+  .wf-frame label { display: inline-flex; flex-direction: column; gap: 3px; font-size: 13px; }
+  .wf-frame button { font: inherit; color: var(--wf-ink); background: var(--wf-card); cursor: default;
+                     border: 1.5px solid var(--wf-line); border-radius: var(--wf-radius); padding: 7px 14px; }
+  .wf-frame button.primary, .wf-frame [data-primary] { background: var(--wf-accent); color: var(--wf-accent-fg); border-color: var(--wf-accent); }
+  .wf-card, .wf-box { background: var(--wf-card); border: 1.5px solid var(--wf-line);
+                      border-radius: var(--wf-radius); padding: 12px; }
+  .wf-pill, .wf-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px;
+                       padding: 3px 10px; border: 1.5px solid var(--wf-line); border-radius: 999px; background: var(--wf-card); }
+  .wf-pill.accent, .wf-chip.accent { background: var(--wf-accent-soft); border-color: var(--wf-accent); color: var(--wf-accent); }
+  .wf-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
+  .wf-skeleton .wf-body, .wf-skeleton .wf-body * { color: transparent !important; }
+  /* rough.js overlay sits above content; its own border replaces the CSS one */
+  .wf-rough { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+
+  /* ── HTML/CSS diagram (architecture / data-flow) ──────────────────────── */
+  /* Shares the wireframe --wf-* tokens + rough overlay. Authors use .diagram-*
+     primitives; condensed from BuilderIO/agent-native blocks.css .plan-diagram-frame. */
+  .plan-diagram-frame {
+    --wf-ink: hsl(220 10% 10%); --wf-muted: hsl(220 5% 45%); --wf-line: hsl(220 10% 84%);
+    --wf-sketch: hsl(220 8% 72%); --wf-diagram-line: var(--wf-line);
+    --wf-paper: #ffffff; --wf-card: #ffffff; --wf-accent: hsl(220 10% 40%);
+    --wf-accent-soft: color-mix(in srgb, var(--wf-accent) 11%, transparent);
+    --wf-warn: hsl(0 84% 45%); --wf-ok: hsl(142 60% 38%); --wf-radius: 9px;
+    --wf-font-hand: "Kalam", "Comic Sans MS", cursive;
+    --wf-font-clean: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Inter, sans-serif;
+    --wf-font: var(--wf-font-hand);
+    position: relative; background: var(--wf-paper); color: var(--wf-ink);
+    font-family: var(--wf-font); border-radius: 14px; padding: 14px; line-height: 1.32;
+  }
+  html[data-theme="dark"] .plan-diagram-frame {
+    --wf-ink: hsl(0 0% 90%); --wf-muted: hsl(220 4% 60%); --wf-line: hsl(220 5% 24%);
+    --wf-sketch: hsl(220 5% 40%); --wf-diagram-line: color-mix(in srgb, var(--wf-sketch) 72%, var(--wf-line));
+    --wf-paper: hsl(220 5% 7%); --wf-card: hsl(220 6% 10%); --wf-accent: hsl(0 0% 70%);
+  }
+  .plan-diagram-frame, .plan-diagram-frame * { box-sizing: border-box; min-width: 0; }
+  .plan-diagram-frame :is(h1,h2,h3,p,small,strong) { margin: 0; }
+  .plan-diagram-frame h2 { font-size: 16px; } .plan-diagram-frame h3 { font-size: 14px; }
+  .plan-diagram-frame :is(p, small, .diagram-muted) { color: var(--wf-muted); }
+  .plan-diagram-frame :is(.diagram-panel,.diagram-card,.diagram-node,.diagram-box) {
+    border: 1.25px solid var(--wf-diagram-line); border-radius: var(--wf-radius); background: var(--wf-card); }
+  .plan-diagram-frame :is(.diagram-node,.diagram-box) { padding: 8px 12px; }
+  .plan-diagram-frame :is(.diagram-card,.diagram-panel) { padding: 14px 16px; }
+  .plan-diagram-frame .diagram-pill {
+    display: inline-flex; align-items: center; justify-content: center; width: fit-content; max-width: 100%;
+    border: 1px solid var(--wf-diagram-line); border-radius: 999px; padding: 3px 11px;
+    color: var(--wf-ink); background: var(--wf-paper); font-size: 12px; }
+  .plan-diagram-frame :is(.diagram-accent, .diagram-pill.accent) {
+    border-color: var(--wf-accent); color: var(--wf-accent); background: var(--wf-accent-soft); }
+  .plan-diagram-frame :is(.diagram-warn, .diagram-pill.warn) {
+    border-color: var(--wf-warn); color: var(--wf-warn); background: color-mix(in srgb, var(--wf-warn) 10%, transparent); }
+  .plan-diagram-frame :is(.diagram-ok, .diagram-pill.ok) {
+    border-color: var(--wf-ok); color: var(--wf-ok); background: color-mix(in srgb, var(--wf-ok) 10%, transparent); }
+  .plan-diagram-frame svg :is(line,path,polyline,polygon) { stroke: var(--wf-muted); }
+
+  /* columns (side-by-side Before/After of structured blocks) */
+  .cols { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+  .cols .col { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+  .cols .col > h4 { margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .cols .col .card { margin: 0; }
+  @media (max-width: 640px) { .cols .col { flex-basis: 100%; } }
+
+  /* JSON explorer (api request/response examples) */
+  .json-ex { font-family: var(--mono); font-size: 13px; background: var(--code-bg);
+             border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto; }
+  .json-ex details { margin: 0; } .json-ex summary { cursor: pointer; list-style: revert; }
+  .json-ex .jx-row { padding-left: 16px; }
+  .json-ex .jx-key { color: var(--accent); } .json-ex .jx-str { color: var(--added); }
+  .json-ex .jx-num, .json-ex .jx-bool { color: var(--renamed); } .json-ex .jx-null { color: var(--muted); }
+  .json-ex .jx-punct { color: var(--muted); }
+  .ex-label { font-size: 12px; color: var(--muted); margin: 12px 0 5px; font-weight: 600; }
+
+  /* theme + style toggles */
+  #theme-toggle, #style-toggle { position: fixed; top: 16px; z-index: 50; height: 38px;
+    border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+    cursor: pointer; line-height: 1; display: flex; align-items: center; justify-content: center; }
+  #theme-toggle { right: 16px; width: 38px; font-size: 17px; }
+  #style-toggle { right: 62px; padding: 0 14px; font-size: 12.5px; font-weight: 600; gap: 6px; }
+
+  /* highlight.js dark token palette (github-dark); the light theme stylesheet is overridden in dark */
+  html[data-theme="dark"] .hljs { color: #c9d1d9; background: transparent; }
+  html[data-theme="dark"] .hljs-comment, html[data-theme="dark"] .hljs-quote { color: #8b949e; }
+  html[data-theme="dark"] .hljs-keyword, html[data-theme="dark"] .hljs-tag, html[data-theme="dark"] .hljs-selector-tag,
+  html[data-theme="dark"] .hljs-deletion { color: #ff7b72; }
+  html[data-theme="dark"] .hljs-string, html[data-theme="dark"] .hljs-attr, html[data-theme="dark"] .hljs-addition,
+  html[data-theme="dark"] .hljs-meta-string { color: #a5d6ff; }
+  html[data-theme="dark"] .hljs-number, html[data-theme="dark"] .hljs-literal, html[data-theme="dark"] .hljs-built_in,
+  html[data-theme="dark"] .hljs-variable, html[data-theme="dark"] .hljs-symbol, html[data-theme="dark"] .hljs-bullet { color: #79c0ff; }
+  html[data-theme="dark"] .hljs-title, html[data-theme="dark"] .hljs-section, html[data-theme="dark"] .hljs-function .hljs-title { color: #d2a8ff; }
+  html[data-theme="dark"] .hljs-type, html[data-theme="dark"] .hljs-class .hljs-title, html[data-theme="dark"] .hljs-attribute { color: #ffa657; }
+
+  footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+
+  @media (max-width: 640px) {
+    .wrap { padding: 24px 14px 64px; } header.recap h1 { font-size: 24px; }
+    ul.tree .note { margin-left: 0; text-align: left; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="recap">
+    <h1 id="title"></h1>
+    <p class="brief" id="brief"></p>
+    <div class="meta" id="meta"></div>
+  </header>
+  <main id="blocks"></main>
+  <footer>Generated by visual-diff · grounded in the actual diff.</footer>
+</div>
+
+<script>
+// The skill replaces everything between the two markers with JSON.stringify(recap).
+window.RECAP =
+/*BEGIN_RECAP*/
+{"title":"Visual Recap","brief":"This is the empty template. Inject a RECAP object between the BEGIN_RECAP / END_RECAP markers.","blocks":[]}
+/*END_RECAP*/
+;
+
+(function () {
+  const R = window.RECAP || {};
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+  const flag = c => c ? `<span class="flag ${esc(c)}">${esc(c)}</span>` : "";
+
+  document.title = R.title || "Visual Recap";
+  document.getElementById("title").textContent = R.title || "Visual Recap";
+  const brief = document.getElementById("brief");
+  if (R.brief) brief.textContent = R.brief; else brief.remove();
+
+  const meta = document.getElementById("meta");
+  const bits = [];
+  if (R.repo) bits.push(`repo <code>${esc(R.repo)}</code>`);
+  if (R.base && R.head) bits.push(`<code>${esc(R.base)}</code> → <code>${esc(R.head)}</code>`);
+  if (R.pr) bits.push(`PR #${esc(R.pr)}`);
+  meta.innerHTML = bits.join("") || "";
+  if (!bits.length) meta.remove();
+
+  const root = document.getElementById("blocks");
+  const mermaidNodes = [];
+  const roughFrames = [];
+
+  let renderTarget = root;            // columns redirect block output into a column
+  function section(heading, node) {
+    const s = el("section", "block");
+    if (heading) s.appendChild(el("h2", null, esc(heading)));
+    s.appendChild(node);
+    renderTarget.appendChild(s);
+  }
+  function renderBlockInto(container, b) {
+    const prev = renderTarget; renderTarget = container;
+    try { const fn = renderers[b.type]; if (fn) fn(b); } finally { renderTarget = prev; }
+  }
+
+  // collapsible JSON tree for api request/response examples; falls back to raw text
+  function jsonNode(val, key) {
+    const keyHtml = key != null
+      ? `<span class="jx-key">${esc(JSON.stringify(key))}</span><span class="jx-punct">: </span>` : "";
+    if (val !== null && typeof val === "object") {
+      const arr = Array.isArray(val);
+      const entries = arr ? val.map((v, i) => [i, v]) : Object.entries(val);
+      const det = el("details"); det.open = true;
+      det.appendChild(el("summary", null,
+        keyHtml + `<span class="jx-punct">${arr ? "[" : "{"}</span> ` +
+        `<span class="jx-null">${entries.length} ${entries.length === 1 ? "item" : "items"}</span>`));
+      entries.forEach(([k, v]) => det.appendChild(jsonNode(v, arr ? null : k)));
+      det.appendChild(el("div", "jx-punct", arr ? "]" : "}"));
+      const row = el("div", "jx-row"); row.appendChild(det); return row;
+    }
+    let cls = "jx-null", text = "null";
+    if (typeof val === "string") { cls = "jx-str"; text = JSON.stringify(val); }
+    else if (typeof val === "number") { cls = "jx-num"; text = String(val); }
+    else if (typeof val === "boolean") { cls = "jx-bool"; text = String(val); }
+    return el("div", "jx-row", keyHtml + `<span class="${cls}">${esc(text)}</span>`);
+  }
+  function jsonExplorer(raw) {
+    const wrap = el("div", "json-ex");
+    let parsed; try { parsed = JSON.parse(raw); } catch (e) { wrap.appendChild(el("pre", null, esc(raw))); return wrap; }
+    wrap.appendChild(jsonNode(parsed));
+    return wrap;
+  }
+
+  function notesList(annotations) {
+    if (!annotations || !annotations.length) return null;
+    const ul = el("ul", "notes");
+    annotations.forEach(a => {
+      const li = el("li");
+      const anchor = a.line != null ? `${a.side === "before" ? "−" : "+"}L${esc(a.line)}` : "note";
+      li.innerHTML = `<span class="anchor">${anchor}</span><span>${esc(a.text)}</span>`;
+      ul.appendChild(li);
+    });
+    return ul;
+  }
+
+  // one shared tooltip, body-level + fixed so the diff table's scroll can't clip it
+  const tip = document.body.appendChild(el("div")); tip.id = "vd-tip";
+  function showTip(text, rect) {
+    tip.textContent = text; tip.style.display = "block";
+    tip.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - tip.offsetWidth - 12)) + "px";
+    const below = rect.bottom + 6;
+    tip.style.top = (below + tip.offsetHeight > window.innerHeight ? rect.top - tip.offsetHeight - 6 : below) + "px";
+  }
+  const hideTip = () => { tip.style.display = "none"; };
+
+  function attachAnno(row, text) {
+    if (row.dataset.vdAnno) { row.dataset.vdAnno += "\n\n" + text; return; }
+    row.dataset.vdAnno = text;
+    row.classList.add("vd-annotated");
+    const numCell = row.querySelector(".d2h-code-side-linenumber, .d2h-code-linenumber");
+    if (numCell) numCell.insertAdjacentHTML("beforeend", '<span class="vd-badge">●</span>');
+    row.addEventListener("mouseenter", () => showTip(row.dataset.vdAnno, row.getBoundingClientRect()));
+    row.addEventListener("mouseleave", hideTip);
+  }
+
+  // anchor each annotation to its rendered diff row; return the ones with no matching line
+  function anchorAnnotations(target, annotations, unified) {
+    const leftover = [];
+    const sides = target.querySelectorAll(".d2h-file-side-diff"); // [before, after] in split mode
+    (annotations || []).forEach(a => {
+      if (a.line == null) { leftover.push(a); return; }
+      const after = a.side !== "before";
+      let row = null;
+      if (!unified && sides.length === 2) {
+        for (const r of sides[after ? 1 : 0].querySelectorAll("tr")) {
+          const n = r.querySelector(".d2h-code-side-linenumber");
+          if (n && n.textContent.trim() === String(a.line)) { row = r; break; }
+        }
+      } else {
+        for (const r of target.querySelectorAll("tr")) {
+          const n = r.querySelector(after ? ".line-num2" : ".line-num1");
+          if (n && n.textContent.trim() === String(a.line)) { row = r; break; }
+        }
+      }
+      if (row) attachAnno(row, a.text); else leftover.push(a);
+    });
+    return leftover;
+  }
+
+  // newly-added code is rendered as an all-addition diff so it shares the diff path (+ annotations)
+  function codeToDiff(filename, code) {
+    const lines = String(code || "").replace(/\n$/, "").split("\n");
+    return `--- /dev/null\n+++ b/${filename || "file"}\n@@ -0,0 +1,${lines.length} @@\n` +
+           lines.map(l => "+" + l).join("\n");
+  }
+
+  function renderDiff(container, b) {
+    const unified = b.mode === "unified";
+    const diffStr = b.kind === "code" ? codeToDiff(b.filename, b.code) : b.diff;
+    const wrap = el("div");
+    if (b.summary) wrap.appendChild(el("p", "change-summary", esc(b.summary)));
+    const target = el("div");
+    wrap.appendChild(target);
+    container.appendChild(wrap);
+    const ui = new Diff2HtmlUI(target, diffStr, {
+      drawFileList: false, matching: "lines",
+      outputFormat: unified ? "line-by-line" : "side-by-side",
+      highlight: true,
+      colorScheme: document.documentElement.dataset.theme === "dark" ? "dark" : "light"
+    });
+    ui.draw(); ui.highlightCode();
+    const notes = notesList(anchorAnnotations(target, b.annotations, unified));
+    if (notes) wrap.appendChild(notes);
+  }
+
+  /* ── wireframe support ─────────────────────────────────────────────────── */
+  // Tabler-style icon paths (stroke, 24x24); unknown names fall back to a neutral box.
+  const ICONS = {
+    mail: 'M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z M3 7l9 6l9 -6',
+    lock: 'M5 11m0 2a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2z M8 11v-4a4 4 0 1 1 8 0v4',
+    search: 'M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0 M21 21l-6 -6',
+    plus: 'M12 5l0 14 M5 12l14 0',
+    x: 'M18 6l-12 12 M6 6l12 12',
+    check: 'M5 12l5 5l10 -10',
+    chevronDown: 'M6 9l6 6l6 -6', chevronUp: 'M6 15l6 -6l6 6',
+    chevronLeft: 'M15 6l-6 6l6 6', chevronRight: 'M9 6l6 6l-6 6',
+    dots: 'M5 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M12 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M19 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0',
+    user: 'M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0 M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2',
+    settings: 'M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065z M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0',
+    calendar: 'M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z M16 3v4 M8 3v4 M4 11h16',
+    bell: 'M10 5a2 2 0 0 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6 M9 17v1a3 3 0 0 0 6 0v-1',
+    send: 'M10 14l11 -11 M21 3l-6.5 18a.55 .55 0 0 1 -1 0l-3.5 -7l-7 -3.5a.55 .55 0 0 1 0 -1z',
+    edit: 'M7 7h-1a2 2 0 0 0 -2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2 -2v-1 M20.385 6.585a2.1 2.1 0 0 0 -2.97 -2.97l-8.415 8.385v3h3z',
+    arrowLeft: 'M5 12l14 0 M5 12l6 6 M5 12l6 -6',
+    arrowRight: 'M5 12l14 0 M13 18l6 -6 M13 6l6 6'
+  };
+  const ICON_ALIASES = { email: "mail", password: "lock", add: "plus", close: "x", more: "dots",
+                         chevron: "chevronDown", caret: "chevronDown", dropdown: "chevronDown" };
+  function iconSvg(name) {
+    const key = ICON_ALIASES[name] || name;
+    const d = ICONS[key];
+    if (!d) return '<span class="wf-icon" style="display:inline-block;border:1.4px solid currentColor;border-radius:3px"></span>';
+    const paths = d.split(" M").map((seg, i) => `<path d="${i ? "M" + seg : seg}"/>`).join("");
+    return `<svg class="wf-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+  }
+  function substituteIcons(rootEl) {
+    rootEl.querySelectorAll("[data-icon]").forEach(node => {
+      const span = document.createElement("span");
+      span.innerHTML = iconSvg(node.getAttribute("data-icon"));
+      const label = node.getAttribute("aria-label");
+      if (label) span.firstChild && span.firstChild.setAttribute("aria-label", label);
+      node.replaceWith(span.firstChild || span);
+    });
+  }
+  // sanitize author HTML (trust boundary: becomes innerHTML on a hosted page)
+  function sanitizeHtml(html) {
+    const doc = new DOMParser().parseFromString("<div>" + (html || "") + "</div>", "text/html");
+    doc.querySelectorAll("script, style, iframe, object, embed, link, meta").forEach(n => n.remove());
+    doc.querySelectorAll("*").forEach(node => {
+      [...node.attributes].forEach(a => {
+        const n = a.name.toLowerCase();
+        if (n.startsWith("on")) node.removeAttribute(a.name);
+        else if ((n === "href" || n === "src") && /^\s*javascript:/i.test(a.value)) node.removeAttribute(a.name);
+      });
+    });
+    return doc.body.firstChild.innerHTML;
+  }
+  // draw rough.js hand-stroked overlay over a frame + its bordered elements.
+  // entry = { frame, sel }: sel picks which children get a sketched outline.
+  const WF_ROUGH_SEL = ".wf-card,.wf-box,button,input,.wf-pill,.wf-chip";
+  const DIAGRAM_ROUGH_SEL = ".diagram-panel,.diagram-card,.diagram-node,.diagram-box,.diagram-pill";
+  function applyRough(entry) {
+    if (!window.rough) return;
+    const frame = entry.frame;
+    const old = frame.querySelector(":scope > .wf-rough"); if (old) old.remove();
+    const fr = frame.getBoundingClientRect();
+    if (!fr.width || !fr.height) return;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "wf-rough");
+    svg.setAttribute("width", fr.width); svg.setAttribute("height", fr.height);
+    const rc = window.rough.svg(svg);
+    const cs = getComputedStyle(frame);
+    const line = (cs.getPropertyValue("--wf-diagram-line") || cs.getPropertyValue("--wf-line")).trim() || "#c7c9cc";
+    const accent = cs.getPropertyValue("--wf-accent").trim() || "#5b606b";
+    const seed = 42;
+    // frame outline
+    svg.appendChild(rc.rectangle(2, 2, fr.width - 4, fr.height - 4, { stroke: line, roughness: 1.1, bowing: 1.3, seed }));
+    frame.querySelectorAll(entry.sel).forEach((node, i) => {
+      const r = node.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const x = r.left - fr.left, y = r.top - fr.top;
+      const isAccent = node.classList.contains("primary") || node.hasAttribute("data-primary") || node.classList.contains("accent");
+      // stroke-only: keep each element's CSS background (so text/fills stay visible), just
+      // hide its crisp border and overlay a hand-drawn outline.
+      svg.appendChild(rc.rectangle(x + 1, y + 1, r.width - 2, r.height - 2,
+        { stroke: isAccent ? accent : line, roughness: 1.2, bowing: 1.5, seed: seed + i + 1 }));
+      node.style.borderColor = "transparent";
+    });
+    frame.appendChild(svg); // overlay outlines on top; element backgrounds & text remain visible
+  }
+  // clean style: drop the sketch overlay and restore each element's crisp CSS border.
+  function clearRough(entry) {
+    const svg = entry.frame.querySelector(":scope > .wf-rough"); if (svg) svg.remove();
+    entry.frame.querySelectorAll(entry.sel).forEach(n => { n.style.borderColor = ""; });
+  }
+
+  const renderers = {
+    narrative(b) {
+      const card = el("div", "card prose");
+      card.innerHTML = window.marked ? marked.parse(b.markdown || "") : esc(b.markdown || "");
+      section(b.heading, card);
+    },
+    fileTree(b) {
+      const card = el("div", "card");
+      const ul = el("ul", "tree");
+      (b.files || []).forEach(f => {
+        const li = el("li");
+        li.innerHTML = `${flag(f.change)}<span class="path">${esc(f.path)}</span>` +
+                       (f.note ? `<span class="note">${esc(f.note)}</span>` : "");
+        ul.appendChild(li);
+      });
+      card.appendChild(ul);
+      section(b.heading || "Files changed", card);
+    },
+    diagram(b) {
+      if (b.html) {                         // HTML/CSS diagram: .diagram-* primitives + rough overlay
+        const frame = el("div", "plan-diagram-frame");
+        const content = el("div", "plan-diagram-frame-content");
+        content.innerHTML = sanitizeHtml(b.html);
+        substituteIcons(content);
+        frame.appendChild(content);
+        roughFrames.push({ frame, sel: DIAGRAM_ROUGH_SEL });
+        const card = el("div");             // frame is its own surface; no extra .card chrome
+        card.appendChild(frame);
+        section(b.heading || "Architecture", card);
+        return;
+      }
+      const card = el("div", "card");
+      const d = el("div", "mermaid", esc(b.mermaid || ""));
+      d.dataset.src = b.mermaid || ""; // kept so we can re-render on theme change
+      card.appendChild(d); mermaidNodes.push(d);
+      section(b.heading || "Architecture", card);
+    },
+    wireframe(b) {
+      const wrap = el("div", "wf-frames");
+      (b.frames || []).forEach(f => {
+        const col = el("div", "wf-col");
+        if (f.label) col.appendChild(el("h4", null, esc(f.label)));
+        const surface = ["browser", "desktop", "mobile", "popover", "panel"].includes(f.surface) ? f.surface : "browser";
+        const frame = el("div", "wf-frame wf-surface-" + surface + (f.skeleton ? " wf-skeleton" : ""));
+        if (surface === "browser") {
+          frame.appendChild(el("div", "wf-chrome", '<i></i><i></i><i></i><span class="wf-addr"></span>'));
+        }
+        const body = el("div", "wf-body");
+        body.innerHTML = sanitizeHtml(f.html);
+        substituteIcons(body);
+        frame.appendChild(body);
+        col.appendChild(frame);
+        wrap.appendChild(col);
+        roughFrames.push({ frame, sel: WF_ROUGH_SEL });
+      });
+      section(b.heading || "UI", wrap);
+    },
+    dataModel(b) {
+      const card = el("div", "card");
+      (b.entities || []).forEach(ent => {
+        card.appendChild(el("p", "entity-name", `${esc(ent.name)} ${flag(ent.change)}`));
+        const t = el("table", "t");
+        t.innerHTML = "<tr><th>Field</th><th>Type</th><th></th></tr>";
+        (ent.fields || []).forEach(f => {
+          t.innerHTML += `<tr><td><code>${esc(f.name)}</code></td><td><code>${esc(f.type || "")}</code>` +
+            (f.was ? `<span class="was">${esc(f.was)}</span>` : "") + `</td><td>${flag(f.change)}</td></tr>`;
+        });
+        card.appendChild(t);
+      });
+      section(b.heading || "Data model", card);
+    },
+    apiEndpoint(b) {
+      const card = el("div", "card");
+      card.appendChild(el("div", "api-line",
+        `<span class="api-method">${esc(b.method || "")}</span><code>${esc(b.path || "")}</code> ${flag(b.change)}`));
+      function tbl(label, rows) {
+        if (!rows || !rows.length) return;
+        card.appendChild(el("p", null, `<strong>${esc(label)}</strong>`));
+        const t = el("table", "t");
+        t.innerHTML = "<tr><th>Name</th><th>Type</th><th></th></tr>";
+        rows.forEach(r => {
+          t.innerHTML += `<tr><td><code>${esc(r.name)}</code></td><td><code>${esc(r.type || "")}</code>` +
+            (r.was ? `<span class="was">${esc(r.was)}</span>` : "") + `</td><td>${flag(r.change)}</td></tr>`;
+        });
+        card.appendChild(t);
+      }
+      tbl("Params", b.params); tbl("Response", b.response);
+      if (b.request) {
+        card.appendChild(el("p", "ex-label", "Request example"));
+        card.appendChild(jsonExplorer(b.request));
+      }
+      (b.responses || []).forEach(r => {
+        const lbl = [r.status, r.label].filter(Boolean).join(" · ") || "Response";
+        card.appendChild(el("p", "ex-label", esc(lbl) + " example"));
+        card.appendChild(jsonExplorer(r.body));
+      });
+      section(b.heading || "API", card);
+    },
+    columns(b) {
+      const wrap = el("div", "cols");
+      (b.columns || []).forEach(c => {
+        const col = el("div", "col");
+        if (c.label) col.appendChild(el("h4", null, esc(c.label)));
+        (c.blocks || []).forEach(cb => renderBlockInto(col, cb));
+        wrap.appendChild(col);
+      });
+      section(b.heading, wrap);
+    },
+    keyChanges(b) {
+      const card = el("div", "card");
+      const bar = el("div", "tabs-bar");
+      const panels = el("div");
+      (b.tabs || []).forEach((tab, i) => {
+        const btn = el("button", "tab-btn" + (i === 0 ? " active" : ""), esc(tab.label || tab.filename || ("change " + (i + 1))));
+        const panel = el("div", "tab-panel" + (i === 0 ? " active" : ""));
+        renderDiff(panel, tab);
+        btn.onclick = () => {
+          bar.querySelectorAll(".tab-btn").forEach(x => x.classList.remove("active"));
+          panels.querySelectorAll(".tab-panel").forEach(x => x.classList.remove("active"));
+          btn.classList.add("active"); panel.classList.add("active");
+        };
+        bar.appendChild(btn); panels.appendChild(panel);
+      });
+      card.appendChild(bar); card.appendChild(panels);
+      section(b.heading || "Key changes", card);
+    }
+  };
+
+  (R.blocks || []).forEach(b => {
+    const fn = renderers[b.type];
+    if (fn) try { fn(b); } catch (e) { console.error("block render failed", b.type, e); }
+    else console.warn("unknown block type", b.type);
+  });
+
+  const isDark = () => document.documentElement.dataset.theme === "dark";
+  const isClean = () => document.documentElement.dataset.style === "clean";
+
+  // mermaid renders last (after nodes are in the DOM); re-renders from stored source on re-theme
+  function runMermaid() {
+    if (!window.__mermaid || !mermaidNodes.length) return;
+    mermaidNodes.forEach(n => { n.innerHTML = n.dataset.src; n.removeAttribute("data-processed"); });
+    window.__mermaid.initialize({ startOnLoad: false, theme: isDark() ? "dark" : "neutral" });
+    window.__mermaid.run({ nodes: mermaidNodes });
+  }
+  if (window.__mermaid) runMermaid();
+  else window.addEventListener("load", runMermaid);
+
+  // rough.js overlays must be drawn after layout + the handwriting font has loaded,
+  // and redrawn when the responsive layout reflows.
+  function drawRough() { roughFrames.forEach(isClean() ? clearRough : applyRough); }
+  if (roughFrames.length) {
+    (document.fonts ? document.fonts.ready : Promise.resolve()).then(drawRough);
+    let t; window.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(drawRough, 200); });
+  }
+
+  // theme toggle: flips CSS vars (instant) + re-themes diff2html / mermaid / rough overlays
+  const toggle = document.body.appendChild(el("button"));
+  toggle.id = "theme-toggle";
+  const paintToggle = () => { toggle.textContent = isDark() ? "☀" : "☾";
+    toggle.setAttribute("aria-label", isDark() ? "Switch to light mode" : "Switch to dark mode"); };
+  paintToggle();
+  toggle.addEventListener("click", () => {
+    const dark = !isDark();
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    try { localStorage.setItem("vd-theme", dark ? "dark" : "light"); } catch (e) {}
+    document.querySelectorAll(".d2h-wrapper").forEach(w => {
+      w.classList.toggle("d2h-dark-color-scheme", dark);
+      w.classList.toggle("d2h-light-color-scheme", !dark);
+    });
+    runMermaid();
+    drawRough();
+    paintToggle();
+  });
+
+  // sketchy ↔ clean: swaps the wireframe/diagram font and the rough.js overlay
+  const styleToggle = document.body.appendChild(el("button"));
+  styleToggle.id = "style-toggle";
+  const paintStyle = () => { const clean = isClean();
+    styleToggle.textContent = clean ? "▢ Clean" : "✎ Sketch";
+    styleToggle.setAttribute("aria-label", clean ? "Switch to sketch style" : "Switch to clean style"); };
+  paintStyle();
+  styleToggle.addEventListener("click", () => {
+    const clean = !isClean();
+    document.documentElement.dataset.style = clean ? "clean" : "sketchy";
+    try { localStorage.setItem("vd-style", clean ? "clean" : "sketchy"); } catch (e) {}
+    drawRough(); paintStyle();
+  });
+})();
+</script>
+</body>
+</html>

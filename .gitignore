@@ -1,0 +1,9 @@
+# playwright-cli verification scratch
+.playwright-cli/
+
+# generated recaps (throwaway unless explicitly kept)
+recaps/
+out/
+
+# OS / editor
+.DS_Store
