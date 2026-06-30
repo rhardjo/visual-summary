@@ -12,6 +12,8 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/styles/github.min.css">
 <!-- full diff2html-ui bundle ships highlight.js inside it; no separate hljs script needed -->
 <script src="https://cdn.jsdelivr.net/npm/diff2html@3.4.51/bundles/js/diff2html-ui.min.js"></script>
+<!-- standalone highlight.js (common languages) for the annotated-code listing; window.hljs -->
+<script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.9.0/highlight.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/roughjs@4.6.6/bundled/rough.js"></script>
 <!-- handwriting font for the wireframe sketch look (Excalifont is self-hosted upstream; Kalam is the CDN stand-in) -->
@@ -35,6 +37,10 @@
     --renamed: #1d4ed8; --renamed-bg: #dbeafe;
     --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
     --code-bg: hsl(220 13% 96%); --note-bg: #fffaf0;
+    /* annotation rail (numbered markers, range highlight, hover popover) */
+    --anno-hl: hsl(48 95% 50% / 0.16); --anno-bar: hsl(45 93% 47%);
+    --anno-pip-bg: hsl(48 96% 53%); --anno-pip-fg: hsl(40 60% 12%);
+    --anno-pop-bg: hsl(48 100% 97%); --anno-pop-border: hsl(48 85% 60%);
   }
   html[data-theme="dark"] {
     --bg: hsl(220 6% 6%); --panel: hsl(220 6% 9%); --ink: hsl(0 0% 90%); --muted: hsl(220 4% 60%);
@@ -44,6 +50,9 @@
     --modified: #d29922; --modified-bg: #2a2210;
     --renamed: #58a6ff; --renamed-bg: #0d2136;
     --code-bg: hsl(220 6% 12%); --note-bg: #1f1a0e;
+    --anno-hl: hsl(48 96% 55% / 0.12); --anno-bar: hsl(48 88% 60%);
+    --anno-pip-bg: hsl(48 96% 53%); --anno-pip-fg: hsl(40 60% 12%);
+    --anno-pop-bg: hsl(45 24% 13%); --anno-pop-border: hsl(48 55% 38%);
   }
   html { color-scheme: light dark; }
   * { box-sizing: border-box; }
@@ -102,19 +111,45 @@
   .change-summary { font-size: 15px; margin: 0 0 12px; }
 
   .notes { margin: 14px 0 0; padding: 0; list-style: none; }
-  .notes li { display: flex; gap: 10px; padding: 8px 12px; background: var(--note-bg); border: 1px solid var(--modified-bg); border-radius: 8px; margin-top: 8px; font-size: 14px; }
-  .notes .anchor { font-family: var(--mono); font-size: 12px; color: var(--modified); white-space: nowrap; padding-top: 2px; }
+  .notes li { display: flex; gap: 10px; padding: 8px 12px; background: var(--note-bg); border: 1px solid var(--anno-pop-border); border-radius: 8px; margin-top: 8px; font-size: 14px; }
+  .notes .anchor { font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; padding-top: 2px; }
+  .notes .anchor b { color: var(--ink); }
 
   .d2h-wrapper { font-size: 13px; }
 
-  /* line-anchored annotations */
-  tr.vd-annotated td { cursor: help; }
-  tr.vd-annotated td:first-child { box-shadow: inset 3px 0 0 var(--modified); }
-  .vd-badge { color: var(--modified); font-size: 9px; vertical-align: middle; margin-left: 3px; }
-  #vd-tip { position: fixed; z-index: 9999; max-width: 340px; display: none;
-            background: #1f2937; color: #f9fafb; font-size: 13px; line-height: 1.45;
-            font-family: -apple-system, sans-serif; padding: 9px 12px; border-radius: 8px;
-            box-shadow: 0 6px 24px rgba(0,0,0,0.25); pointer-events: none; white-space: normal; }
+  /* ── numbered annotation rail (shared by diff + code tabs) ─────────────── */
+  /* numbered pip in the gutter */
+  .anno-pip { display: inline-flex; align-items: center; justify-content: center;
+    width: 16px; height: 16px; border-radius: 999px; background: var(--anno-pip-bg);
+    color: var(--anno-pip-fg); font: 700 10px/1 var(--mono); cursor: help; vertical-align: middle; }
+  /* highlight band over a diff row (layers translucent yellow OVER the green/red bg) */
+  tr.vd-hl > td { background-image: linear-gradient(var(--anno-hl), var(--anno-hl)); }
+  tr.vd-hl > td:first-child { box-shadow: inset 3px 0 0 var(--anno-bar); }
+  tr.vd-hl { cursor: help; }
+  /* hover popover */
+  .anno-pop { position: fixed; z-index: 9999; max-width: 320px; display: none;
+    background: var(--anno-pop-bg); color: var(--ink); border: 1px solid var(--anno-pop-border);
+    border-radius: 10px; padding: 11px 13px; font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    box-shadow: 0 8px 28px rgba(0,0,0,0.22); pointer-events: none; }
+  .anno-pop .anno-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+  .anno-pop .anno-lines { font: 600 11px/1 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+  .anno-pop .anno-label { font-weight: 700; font-size: 13px; }
+  .anno-pop .anno-note :first-child { margin-top: 0; } .anno-pop .anno-note :last-child { margin-bottom: 0; }
+  .anno-pop .anno-note code { font-family: var(--mono); font-size: 0.88em; background: rgba(127,127,127,0.18); padding: 1px 4px; border-radius: 4px; }
+
+  /* ── annotated-code listing (kind:"code" key-change tab) ───────────────── */
+  .ac-wrap { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--code-bg); }
+  .ac-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line);
+    background: var(--panel); font-size: 13px; }
+  .ac-head .ac-file { font-weight: 600; font-family: var(--mono); }
+  .ac-head .ac-lang { margin-left: auto; font-family: var(--mono); font-size: 10px; text-transform: uppercase;
+    letter-spacing: 0.04em; color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; }
+  .ac-body { overflow-x: auto; padding: 6px 0; font-family: var(--mono); font-size: 13px; line-height: 1.55; }
+  .ac-row { display: flex; align-items: flex-start; }
+  .ac-row.vd-hl { background: var(--anno-hl); box-shadow: inset 3px 0 0 var(--anno-bar); cursor: help; }
+  .ac-num { width: 46px; flex: none; text-align: right; padding: 0 10px; color: var(--muted); opacity: 0.6; user-select: none; }
+  .ac-mark { width: 24px; flex: none; display: flex; justify-content: center; padding-top: 1px; }
+  .ac-code { flex: 1; white-space: pre; padding-right: 16px; }
 
   /* ── wireframe (sketch mockup) ────────────────────────────────────────── */
   /* --wf-* tokens mirror the Plan renderer (neutral slate accent, white paper),
@@ -123,8 +158,11 @@
      ponytail: Excalifont (upstream's exact sketch font) isn't on a public CDN —
      Kalam is the stand-in; self-host Excalifont for a pixel match. */
   .wf-frames { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+  .wf-frames.wf-stacked { flex-direction: column; gap: 24px; }   /* wide before/after stack full width */
   .wf-col { display: flex; flex-direction: column; gap: 8px; }
-  .wf-col > h4 { margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .wf-stacked .wf-col { width: 100%; }
+  .wf-col > h4 { margin: 0; font-size: 15px; font-weight: 700; color: var(--ink); }
+  .wf-caption { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); text-align: center; }
   .wf-frame {
     --wf-ink: hsl(220 10% 10%); --wf-muted: hsl(220 5% 45%); --wf-line: hsl(220 10% 84%); --wf-sketch: hsl(220 8% 72%);
     --wf-paper: #ffffff; --wf-card: #ffffff;
@@ -148,8 +186,7 @@
   }
   html[data-style="clean"] .wf-frame, html[data-style="clean"] .plan-diagram-frame { --wf-font: var(--wf-font-clean); }
   .wf-frame, .wf-frame * { box-sizing: border-box; }
-  .wf-surface-browser, .wf-surface-desktop { width: 900px; }
-  .wf-surface-desktop { width: 840px; }
+  .wf-surface-browser, .wf-surface-desktop { width: 100%; max-width: 100%; }
   .wf-surface-panel   { width: 420px; }
   .wf-surface-popover { width: 360px; }
   .wf-surface-mobile  { width: 300px; border-radius: 30px; }
@@ -349,78 +386,165 @@ window.RECAP =
     return wrap;
   }
 
-  function notesList(annotations) {
-    if (!annotations || !annotations.length) return null;
+  /* ── annotation engine (shared by diff + code key-change tabs) ─────────── */
+  // Normalize one annotation to { marker, start, end, side, label, note }.
+  // Accepts the upstream shape { lines:"13-16"|"5", label, note, side } and the
+  // legacy shape { line:13, text, side } — both render identically.
+  function normAnno(a, i) {
+    const raw = a.lines != null ? String(a.lines) : (a.line != null ? String(a.line) : "");
+    const m = raw.match(/^\s*(\d+)\s*(?:-\s*(\d+))?\s*$/);
+    const start = m ? parseInt(m[1], 10) : null;
+    const end = m ? (m[2] ? parseInt(m[2], 10) : start) : null;
+    return { marker: i + 1, start, end: (end != null && end >= start) ? end : start,
+             side: a.side === "before" ? "before" : "after",
+             label: a.label || "", note: a.note != null ? a.note : (a.text || "") };
+  }
+  function annoRange(an) {
+    if (an.start == null) return "";
+    return an.start === an.end ? `LINE ${an.start}` : `LINES ${an.start}–${an.end}`;
+  }
+
+  // one shared popover, body-level + fixed so a scroll container can't clip it
+  const pop = document.body.appendChild(el("div", "anno-pop"));
+  function popHtml(an) {
+    const range = annoRange(an);
+    const head = `<div class="anno-head"><span class="anno-pip">${an.marker}</span>` +
+      (range ? `<span class="anno-lines">${range}</span>` : "") +
+      (an.label ? `<span class="anno-label">${esc(an.label)}</span>` : "") + `</div>`;
+    const note = `<div class="anno-note">${window.marked ? marked.parse(an.note || "") : esc(an.note || "")}</div>`;
+    return head + note;
+  }
+  function showPop(an, rect) {
+    pop.innerHTML = popHtml(an); pop.style.display = "block";
+    const w = pop.offsetWidth, h = pop.offsetHeight;
+    let left = rect.right + 12;
+    if (left + w > window.innerWidth - 8) left = Math.max(8, window.innerWidth - w - 12);
+    let top = rect.top;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, window.innerHeight - h - 12);
+    pop.style.left = left + "px"; pop.style.top = top + "px";
+  }
+  const hidePop = () => { pop.style.display = "none"; };
+  function bindPop(node, an) {
+    node.addEventListener("mouseenter", () => showPop(an, node.getBoundingClientRect()));
+    node.addEventListener("mouseleave", hidePop);
+  }
+
+  // fallback list for annotations whose line ref isn't in the rendered hunk
+  function notesList(leftover) {
+    if (!leftover || !leftover.length) return null;
     const ul = el("ul", "notes");
-    annotations.forEach(a => {
+    leftover.forEach(an => {
       const li = el("li");
-      const anchor = a.line != null ? `${a.side === "before" ? "−" : "+"}L${esc(a.line)}` : "note";
-      li.innerHTML = `<span class="anchor">${anchor}</span><span>${esc(a.text)}</span>`;
+      const range = an.start == null ? "note" : annoRange(an);
+      const lab = an.label ? ` <b>${esc(an.label)}</b>` : "";
+      li.innerHTML = `<span class="anchor"><span class="anno-pip">${an.marker}</span> ${range}${lab}</span>` +
+        `<span>${window.marked ? marked.parse(an.note || "") : esc(an.note || "")}</span>`;
       ul.appendChild(li);
     });
     return ul;
   }
 
-  // one shared tooltip, body-level + fixed so the diff table's scroll can't clip it
-  const tip = document.body.appendChild(el("div")); tip.id = "vd-tip";
-  function showTip(text, rect) {
-    tip.textContent = text; tip.style.display = "block";
-    tip.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - tip.offsetWidth - 12)) + "px";
-    const below = rect.bottom + 6;
-    tip.style.top = (below + tip.offsetHeight > window.innerHeight ? rect.top - tip.offsetHeight - 6 : below) + "px";
-  }
-  const hideTip = () => { tip.style.display = "none"; };
-
-  function attachAnno(row, text) {
-    if (row.dataset.vdAnno) { row.dataset.vdAnno += "\n\n" + text; return; }
-    row.dataset.vdAnno = text;
-    row.classList.add("vd-annotated");
-    const numCell = row.querySelector(".d2h-code-side-linenumber, .d2h-code-linenumber");
-    if (numCell) numCell.insertAdjacentHTML("beforeend", '<span class="vd-badge">●</span>');
-    row.addEventListener("mouseenter", () => showTip(row.dataset.vdAnno, row.getBoundingClientRect()));
-    row.addEventListener("mouseleave", hideTip);
+  // per-line syntax highlight for the annotated-code listing
+  const HL_LANG = { ts: "typescript", tsx: "typescript", js: "javascript", jsx: "javascript",
+    py: "python", rb: "ruby", sh: "bash", yml: "yaml", md: "markdown" };
+  function hlLine(line, language) {
+    if (window.hljs && line) {
+      try {
+        const lang = HL_LANG[language] || language;
+        if (lang && window.hljs.getLanguage && window.hljs.getLanguage(lang))
+          return window.hljs.highlight(line, { language: lang }).value;
+        return window.hljs.highlightAuto(line).value;
+      } catch (e) {}
+    }
+    return esc(line);
   }
 
-  // anchor each annotation to its rendered diff row; return the ones with no matching line
+  // anchor annotations to rendered diff2html rows: band each line in the range on
+  // the chosen side, drop a numbered pip on the start row, wire the hover popover.
   function anchorAnnotations(target, annotations, unified) {
     const leftover = [];
     const sides = target.querySelectorAll(".d2h-file-side-diff"); // [before, after] in split mode
-    (annotations || []).forEach(a => {
-      if (a.line == null) { leftover.push(a); return; }
-      const after = a.side !== "before";
-      let row = null;
-      if (!unified && sides.length === 2) {
-        for (const r of sides[after ? 1 : 0].querySelectorAll("tr")) {
-          const n = r.querySelector(".d2h-code-side-linenumber");
-          if (n && n.textContent.trim() === String(a.line)) { row = r; break; }
+    (annotations || []).forEach((a, i) => {
+      const an = normAnno(a, i);
+      if (an.start == null) { leftover.push(an); return; }
+      const after = an.side !== "before";
+      const findRow = (lineNo) => {
+        if (!unified && sides.length === 2) {
+          for (const r of sides[after ? 1 : 0].querySelectorAll("tr")) {
+            const n = r.querySelector(".d2h-code-side-linenumber");
+            if (n && n.textContent.trim() === String(lineNo)) return r;
+          }
+        } else {
+          for (const r of target.querySelectorAll("tr")) {
+            const n = r.querySelector(after ? ".line-num2" : ".line-num1");
+            if (n && n.textContent.trim() === String(lineNo)) return r;
+          }
         }
-      } else {
-        for (const r of target.querySelectorAll("tr")) {
-          const n = r.querySelector(after ? ".line-num2" : ".line-num1");
-          if (n && n.textContent.trim() === String(a.line)) { row = r; break; }
-        }
+        return null;
+      };
+      let startRow = null;
+      for (let ln = an.start; ln <= an.end; ln++) {
+        const row = findRow(ln);
+        if (!row) continue;
+        row.classList.add("vd-hl"); bindPop(row, an);
+        if (ln === an.start) startRow = row;
       }
-      if (row) attachAnno(row, a.text); else leftover.push(a);
+      if (!startRow) { leftover.push(an); return; }
+      const host = startRow.querySelector(".d2h-code-side-linenumber") || startRow.querySelector(".d2h-code-linenumber");
+      if (host) { const pip = el("span", "anno-pip", String(an.marker)); pip.style.marginLeft = "4px"; bindPop(pip, an); host.appendChild(pip); }
     });
     return leftover;
   }
 
-  // newly-added code is rendered as an all-addition diff so it shares the diff path (+ annotations)
-  function codeToDiff(filename, code) {
-    const lines = String(code || "").replace(/\n$/, "").split("\n");
-    return `--- /dev/null\n+++ b/${filename || "file"}\n@@ -0,0 +1,${lines.length} @@\n` +
-           lines.map(l => "+" + l).join("\n");
+  // clean line-numbered, syntax-highlighted listing for a kind:"code" tab
+  function renderAnnotatedCode(container, b) {
+    const wrap = el("div");
+    if (b.summary) wrap.appendChild(el("p", "change-summary", esc(b.summary)));
+    const box = el("div", "ac-wrap");
+    if (b.filename || b.language) {
+      const head = el("div", "ac-head");
+      if (b.filename) head.appendChild(el("span", "ac-file", esc(b.filename)));
+      if (b.language) head.appendChild(el("span", "ac-lang", esc(b.language)));
+      box.appendChild(head);
+    }
+    const lang = (b.language || "").toLowerCase();
+    const anns = (b.annotations || []).map(normAnno);
+    const startMap = {}, lineMap = {};
+    anns.forEach(an => {
+      if (an.start == null) return;
+      startMap[an.start] = an;
+      for (let ln = an.start; ln <= an.end; ln++) lineMap[ln] = an;
+    });
+    const lines = String(b.code || "").replace(/\n$/, "").split("\n");
+    const body = el("div", "ac-body");
+    lines.forEach((line, idx) => {
+      const ln = idx + 1;
+      const row = el("div", "ac-row");
+      const an = lineMap[ln];
+      if (an) { row.classList.add("vd-hl"); bindPop(row, an); }
+      row.appendChild(el("span", "ac-num", String(ln)));
+      const mark = el("span", "ac-mark");
+      if (startMap[ln]) { const pip = el("span", "anno-pip", String(startMap[ln].marker)); bindPop(pip, startMap[ln]); mark.appendChild(pip); }
+      row.appendChild(mark);
+      row.appendChild(el("span", "ac-code", hlLine(line, lang) || " "));
+      body.appendChild(row);
+    });
+    box.appendChild(body);
+    wrap.appendChild(box);
+    container.appendChild(wrap);
+    const notes = notesList(anns.filter(a => a.start == null));
+    if (notes) wrap.appendChild(notes);
   }
 
   function renderDiff(container, b) {
+    if (b.kind === "code") { renderAnnotatedCode(container, b); return; }
     const unified = b.mode === "unified";
-    const diffStr = b.kind === "code" ? codeToDiff(b.filename, b.code) : b.diff;
     const wrap = el("div");
     if (b.summary) wrap.appendChild(el("p", "change-summary", esc(b.summary)));
     const target = el("div");
     wrap.appendChild(target);
     container.appendChild(wrap);
-    const ui = new Diff2HtmlUI(target, diffStr, {
+    const ui = new Diff2HtmlUI(target, b.diff, {
       drawFileList: false, matching: "lines",
       outputFormat: unified ? "line-by-line" : "side-by-side",
       highlight: true,
@@ -560,8 +684,12 @@ window.RECAP =
       section(b.heading || "Architecture", card);
     },
     wireframe(b) {
-      const wrap = el("div", "wf-frames");
-      (b.frames || []).forEach(f => {
+      const frames = b.frames || [];
+      // wide surfaces (browser/desktop, or unspecified) stack full-width; narrow
+      // surfaces (mobile/popover/panel) keep the wrapping side-by-side row.
+      const wide = frames.some(f => !["mobile", "popover", "panel"].includes(f.surface));
+      const wrap = el("div", "wf-frames" + (wide ? " wf-stacked" : ""));
+      frames.forEach(f => {
         const col = el("div", "wf-col");
         if (f.label) col.appendChild(el("h4", null, esc(f.label)));
         const surface = ["browser", "desktop", "mobile", "popover", "panel"].includes(f.surface) ? f.surface : "browser";
@@ -574,6 +702,7 @@ window.RECAP =
         substituteIcons(body);
         frame.appendChild(body);
         col.appendChild(frame);
+        if (f.caption) col.appendChild(el("p", "wf-caption", esc(f.caption)));
         wrap.appendChild(col);
         roughFrames.push({ frame, sel: WF_ROUGH_SEL });
       });

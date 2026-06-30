@@ -27,9 +27,11 @@ renderer, no special runtime.
    `narrative`, add `dataModel`/`apiEndpoint` when schema or routes changed (use a `columns`
    block to put a before/after shape side by side, and endpoint `request`/`responses` examples
    for the JSON explorer), a `fileTree`, a `diagram` only if architecture moved (mermaid or
-   `.diagram-*` HTML), and always a `keyChanges` block of 3–8 annotated tabs. If the change is
-   **UI-facing**, lead with a `wireframe` block (before/after) — **read `wireframe.md` first**
-   before authoring one. Keep the body lean and redact any secrets. Write it to `recap.json`.
+   `.diagram-*` HTML), and always a `keyChanges` block of 3–8 annotated tabs. Annotate key lines
+   with `{ lines: "13-16", label, note }` (numbered markers + range highlight + hover popover;
+   `kind:"code"` tabs render as a clean highlighted listing). If the change is **UI-facing**, lead
+   with a `wireframe` block (before/after, optional per-frame `caption`) — **read `wireframe.md`
+   first** before authoring one. Keep the body lean and redact any secrets. Write it to `recap.json`.
 
 4. **Inject and write the page:**
    ```sh

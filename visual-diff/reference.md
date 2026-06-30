@@ -39,9 +39,13 @@ reviewable.
 **wireframe** — hand-drawn mockup of a UI change. One frame = single screen; two = before/after.
 Author only the semantic HTML of each screen — **read `wireframe.md` first** (helper classes,
 `data-icon` markers, `--wf-*` tokens, surfaces). `surface` ∈ `browser|desktop|mobile|popover|panel`.
+Optional per-frame `caption` renders as a muted line under the frame. Wide surfaces
+(`browser`/`desktop`) stack full-width with bold `Before`/`After` labels; narrow surfaces
+(`mobile`/`popover`/`panel`) sit side by side.
 ```jsonc
 { "type": "wireframe", "heading": "UI", "frames": [
-  { "label": "Before", "surface": "browser", "html": "<div style=\"padding:16px\">…</div>" },
+  { "label": "Before", "surface": "browser", "html": "<div style=\"padding:16px\">…</div>",
+    "caption": "muted one-liner describing this state" },
   { "label": "After",  "surface": "browser", "html": "<div style=\"padding:16px\">…</div>", "skeleton": false } ] }
 ```
 
@@ -96,23 +100,28 @@ diff instead; for **UI** use before/after `wireframe` frames.
     "summary": "one line: what changed & why",
     "mode": "split",                     // "split" (default) or "unified"
     "diff": "diff --git a/... full unified-diff text including @@ hunks ...",
-    "annotations": [ { "line": 7, "side": "after", "text": "..." } ] },
+    "annotations": [ { "lines": "5", "side": "after", "label": "Stack-aware", "note": "what this line does" } ] },
 
   { "label": "verifyApiKey.ts", "kind": "code", "filename": "src/auth/verifyApiKey.ts",
     "language": "typescript",
     "summary": "new file: ...",
     "code": "raw source of the new/added block",
-    "annotations": [ { "line": 9, "side": "after", "text": "..." } ] } ] }
+    "annotations": [ { "lines": "13-16", "label": "Lookup", "note": "spans a range; markdown ok" } ] } ] }
 ```
 
 - Use **`kind: "diff"`** for changed files — paste the real unified diff (diff2html renders it side-by-side).
-- Use **`kind: "code"`** for newly added files / large new blocks where a one-sided diff adds nothing
-  (rendered as an all-addition diff, so line numbers run 1..N over the code you provide).
+- Use **`kind: "code"`** for newly added files / large new blocks where a one-sided diff adds nothing.
+  Code tabs render as a **clean line-numbered, syntax-highlighted listing** (no +/− gutter); line
+  numbers run 1..N over the code you provide.
 - Keep each tab's diff/code under ~150 lines — trim to the meaningful hunks.
-- `annotations` are **anchored to the line and shown on hover** (the line gets a dot marker; hover
-  it for the note). `line` is the line number as shown in that tab; `side` ∈ `after|before`
-  (default `after`) — anchor removed-line notes to `before`. An annotation whose `line` isn't in
-  the shown hunk falls back to a notes list below the diff, so nothing is lost.
+- **`annotations`** are numbered in order (①②③…) and render the same on diff and code tabs: a
+  highlight band over the line range, a numbered gutter pip on the first line, and a hover popover
+  showing `LINE n` / `LINES a–b`, the optional **`label`** (bold), and the **`note`** (markdown).
+  - `lines` is a 1-based ref against that tab — a single line `"5"` or an inclusive range `"13-16"`.
+  - `side` ∈ `after|before` (default `after`, diff tabs only) — anchor removed-line notes to `before`.
+  - `label` is an optional short tag; `note` is the prose.
+  - Legacy `{ "line": 7, "text": "…" }` still works (treated as `lines:"7"`, `note`).
+  - An annotation whose line isn't in the shown hunk falls back to a notes list below, so nothing is lost.
 
 ## Grounding rule (do not break)
 

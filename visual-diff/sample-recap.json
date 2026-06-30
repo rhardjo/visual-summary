@@ -13,11 +13,13 @@
         {
           "label": "Before",
           "surface": "browser",
+          "caption": "One shared upload token for the whole account — every client uses the same secret.",
           "html": "<div style=\"display:flex;flex-direction:column;gap:14px;padding:18px;height:100%\"><div style=\"display:flex;align-items:center;justify-content:space-between\"><h1>Settings</h1><span class=\"wf-pill\"><span data-icon=\"user\" aria-label=\"account\"></span> acme</span></div><div style=\"display:flex;gap:6px\"><span class=\"wf-pill accent\">General</span><span class=\"wf-pill\">Members</span><span class=\"wf-pill\">Billing</span></div><div class=\"wf-card\" style=\"display:flex;flex-direction:column;gap:8px\"><strong>Upload token</strong><small class=\"wf-muted\">One shared token used by every client.</small><input value=\"sk_live_____________\" /></div></div>"
         },
         {
           "label": "After",
           "surface": "browser",
+          "caption": "Per-account API keys, each with its own status and last-used time; generate and revoke independently.",
           "html": "<div style=\"display:flex;flex-direction:column;gap:14px;padding:18px;height:100%\"><div style=\"display:flex;align-items:center;justify-content:space-between\"><h1>Settings</h1><span class=\"wf-pill\"><span data-icon=\"user\" aria-label=\"account\"></span> acme</span></div><div style=\"display:flex;gap:6px\"><span class=\"wf-pill accent\">General</span><span class=\"wf-pill\">Members</span><span class=\"wf-pill\">Billing</span></div><div class=\"wf-card\" style=\"display:flex;flex-direction:column;gap:10px\"><div style=\"display:flex;align-items:center;justify-content:space-between\"><strong>API keys</strong><button class=\"primary\"><span data-icon=\"plus\" aria-label=\"add\"></span> Generate key</button></div><div class=\"wf-box\" style=\"display:flex;align-items:center;gap:10px\"><span data-icon=\"lock\" aria-label=\"key\"></span><div style=\"flex:1\"><strong>Production</strong><br/><small class=\"wf-muted\">sk_live_____ · used 2h ago</small></div><span class=\"wf-pill\">active</span><span data-icon=\"dots\" aria-label=\"more\"></span></div></div></div>"
         }
       ]
@@ -120,7 +122,7 @@
           "summary": "Gate the upload route behind verifyApiKey.",
           "diff": "diff --git a/src/routes/uploads.ts b/src/routes/uploads.ts\nindex 1111111..2222222 100644\n--- a/src/routes/uploads.ts\n+++ b/src/routes/uploads.ts\n@@ -1,7 +1,8 @@\n import { Router } from \"express\";\n+import { verifyApiKey } from \"../auth/verifyApiKey\";\n \n const router = Router();\n \n-router.post(\"/uploads\", handleUpload);\n+router.post(\"/uploads\", verifyApiKey, handleUpload);\n \n export default router;",
           "annotations": [
-            { "line": 6, "side": "after", "text": "Middleware runs before handleUpload; rejects with 401 on a bad key." }
+            { "lines": "6", "side": "after", "label": "Gated", "note": "`verifyApiKey` runs before `handleUpload` and rejects with **401** on a bad key." }
           ]
         },
         {
@@ -131,7 +133,8 @@
           "summary": "New middleware: hashes the header key and looks it up.",
           "code": "import type { Request, Response, NextFunction } from \"express\";\nimport { createHash } from \"crypto\";\nimport { db } from \"../db\";\n\nexport async function verifyApiKey(req: Request, res: Response, next: NextFunction) {\n  const raw = req.header(\"x-api-key\");\n  if (!raw) return res.status(401).json({ error: \"missing api key\" });\n  const hash = createHash(\"sha256\").update(raw).digest(\"hex\");\n  const row = await db.apiKeys.findByHash(hash);\n  if (!row) return res.status(401).json({ error: \"invalid api key\" });\n  req.accountId = row.account_id;\n  next();\n}",
           "annotations": [
-            { "line": 9, "side": "after", "text": "Constant-time compare would be stronger here — hash lookup is acceptable since keys are random." }
+            { "lines": "6-7", "label": "Guard", "note": "Missing header short-circuits with a 401 before any DB work." },
+            { "lines": "8-9", "label": "Lookup", "note": "Hash the presented key (SHA-256) and look it up by hash — the raw key is never stored." }
           ]
         }
       ]

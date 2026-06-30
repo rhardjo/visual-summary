@@ -64,8 +64,12 @@ the same surface and density on both sides. Do NOT bake a "Before"/"After" title
 
 **Let the surface choose side-by-side vs. stacked.** Frames flow in a wrapping row, so narrow
 surfaces (`popover`, `panel`, `mobile`) sit side by side while wide `browser`/`desktop` frames
-wrap to stacked at full width — they're never crushed into a half-width column. Author both
+stack full document width — they're never crushed into a half-width column. Author both
 frames with their real `surface`; don't hand-stack a before/after pair into separate blocks.
+
+**Caption each frame when it needs a word.** Set a per-frame `caption` for a muted one-liner
+under the frame (e.g. what state it shows or why it changed). Keep it to one sentence; the frame
+label (`Before`/`After`) carries the state name, the caption carries the explanation.
 
 **Fill the frame; keep labels short.** Compose enough realistic HTML to fill the surface with
 even vertical rhythm; no large empty bands. Keep each label on one line (shorten copy rather than
