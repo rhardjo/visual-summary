@@ -1,4 +1,4 @@
-name: visual-diff
+name: visual-summary
 
 # Generates a visual recap for each PR, deploys it to Vercel, and comments the link.
 # Required repo secrets: ANTHROPIC_API_KEY, VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID.
@@ -13,7 +13,7 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: visual-diff-${{ github.event.number }}
+  group: visual-summary-${{ github.event.number }}
   cancel-in-progress: true
 
 jobs:
@@ -37,7 +37,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         with:
           prompt: |
-            Follow the instructions in .claude/skills/visual-diff/SKILL.md.
+            Follow the instructions in .claude/skills/visual-summary/SKILL.md.
             The diff to recap is in ./diff.patch (already collected — do not run git/gh).
             Context: repo ${{ github.repository }}, PR #${{ github.event.number }},
             base "${{ github.base_ref }}", head "${{ github.head_ref }}".
@@ -63,7 +63,7 @@ jobs:
           URL: ${{ steps.deploy.outputs.url }}
         with:
           script: |
-            const marker = '<!-- visual-diff -->';
+            const marker = '<!-- visual-summary -->';
             const body = `${marker}\n📊 **Visual recap** for this PR: ${process.env.URL}`;
             const { data: comments } = await github.rest.issues.listComments({
               owner: context.repo.owner, repo: context.repo.repo,

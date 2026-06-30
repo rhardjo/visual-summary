@@ -1,9 +1,9 @@
 ---
-name: visual-diff
-description: Turn a PR, branch, commit, or git diff into a self-contained interactive HTML recap — file map, diagrams, schema/API summaries, and annotated key-change diffs. Use when the user asks to recap, summarize, or visualize a diff/PR/branch for review, or runs /visual-diff. Renders standalone (CDN libs), opens locally, deploys to Vercel in CI. No external runtime, MCP connector, or hosted renderer.
+name: visual-summary
+description: Turn a PR, branch, commit, or git diff into a self-contained interactive HTML recap — file map, diagrams, schema/API summaries, and annotated key-change diffs. Use when the user asks to recap, summarize, or visualize a diff/PR/branch for review, or runs /visual-summary. Renders standalone (CDN libs), opens locally, deploys to Vercel in CI. No external runtime, MCP connector, or hosted renderer.
 ---
 
-# Visual Diff
+# Visual Summary
 
 Reverse of a plan: summarize a change that already exists so a reviewer grasps its shape
 before reading raw diffs. You read the diff and emit **one self-contained HTML file** by

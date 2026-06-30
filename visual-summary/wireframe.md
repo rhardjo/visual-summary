@@ -1,7 +1,7 @@
 # HTML wireframe quality
 
 Read this in full before authoring ANY wireframe; do not author from memory.
-(Adapted from BuilderIO/agent-native, MIT, for visual-diff's standalone renderer.)
+(Adapted from BuilderIO/agent-native, MIT, for visual-summary's standalone renderer.)
 
 > Font note: the upstream sketch font is **Excalifont**, which isn't on a public CDN — this
 > renderer uses **Kalam** as the stand-in. Self-host Excalifont in `template.html` for a pixel
