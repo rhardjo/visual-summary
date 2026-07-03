@@ -31,11 +31,13 @@ renderer, no special runtime.
    with `{ lines: "13-16", label, note }` (numbered markers + range highlight + hover popover;
    `kind:"code"` tabs render as a clean highlighted listing). If the change is **UI-facing**, lead
    with a `wireframe` block (before/after, optional per-frame `caption`) — **read `wireframe.md`
-   first** before authoring one. Keep the body lean and redact any secrets. Write it to `recap.json`.
+   first** before authoring one. Keep the body lean and redact any secrets. Write it to
+   `recaps/<slug>/recap.json` (alongside the HTML, so the intermediate lands in the gitignorable
+   output dir — not the repo root).
 
 4. **Inject and write the page:**
    ```sh
-   node <skill-dir>/inject.mjs <skill-dir>/template.html recap.json recaps/<slug>/index.html
+   node <skill-dir>/inject.mjs <skill-dir>/template.html recaps/<slug>/recap.json recaps/<slug>/index.html
    ```
    `<slug>` = a short kebab-case name for the change. `<skill-dir>` is this skill's folder.
 
@@ -49,5 +51,5 @@ renderer, no special runtime.
 - The page pulls Mermaid / diff2html / highlight.js / marked from CDN — it needs network to
   render but is otherwise fully standalone and portable. No build step.
 - Optional local share link: `vercel deploy recaps/<slug> --yes` (if the user has the Vercel CLI).
-- `recap.json` is a throwaway intermediate; recaps under `recaps/` are git-ignorable scratch
-  unless the user wants them checked in.
+- `recaps/<slug>/recap.json` is a throwaway intermediate; the whole `recaps/` dir is git-ignorable
+  scratch (intermediate + HTML together) unless the user wants it checked in.
